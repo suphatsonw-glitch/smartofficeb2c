@@ -54,6 +54,9 @@ button, input, select, textarea { font: inherit; }
 .sugg { max-height: 230px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; margin: -4px 0 10px; }
 .sugg button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #edf2ee; background: #fff; padding: 9px 12px; cursor: pointer; }
 .sugg button small { color: var(--muted); }
+.sugg button { display: flex; gap: 8px; align-items: center; } .sugg button img, .pth { width: 40px; height: 40px; flex: none; object-fit: cover; border-radius: 8px; background: #f2f5f3; border: 1px solid var(--line); }
+.pth.e { display: grid; place-items: center; font-size: 18px; color: #9bb3a3; }
+.it .pe { flex: none; }
 .ph { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; margin: 6px 0 10px; }
 .ph .p { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #f2f5f3; }
 .ph .p img { width: 100%; height: 100%; object-fit: cover; } .ph .p button { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
@@ -635,8 +638,15 @@ window.APP_CONFIG = {
       const list = searchProds(nm.value)
       if (!PRODS.rows.length || !list.length || (list.length === 1 && list[0].name === nm.value)) { sug.hidden = true; return }
       sug.hidden = false
-      sug.innerHTML = list.map((p, i) => '<button type="button" data-p="' + i + '">' + esc(p.name) + ' <small>' + esc([p.code, p.unit, p.cat].filter(Boolean).join(' · ')) + '</small></button>').join('')
-      sug.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { const p = list[Number(b.dataset.p)]; nm.value = p.name; it.code = p.code; if (p.unit) $('#it-unit', ms).value = p.unit; sug.hidden = true } })
+      sug.innerHTML = list.map((p, i) => '<button type="button" data-p="' + i + '">' + ((p.imgs || []).length ? '<img data-pf="' + esc(p.imgs[0]) + '" alt="">' : '') + '<span>' + esc(p.name) + ' <small>' + esc([p.code, p.unit, p.cat].filter(Boolean).join(' · ')) + ((p.imgs || []).length ? ' · 📷 ' + p.imgs.length : '') + '</small></span></button>').join('')
+      fillThumbs(sug)
+      sug.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => {
+        const p = list[Number(b.dataset.p)]; nm.value = p.name; it.code = p.code; if (p.unit) $('#it-unit', ms).value = p.unit; sug.hidden = true
+        // แนบรูปจากฐานให้อัตโนมัติ (ไม่ซ้ำรูปเดิม)
+        const have = new Set(it.imgs.map((im) => im.fid).filter(Boolean)); let n = 0
+        ;(p.imgs || []).forEach((f) => { if (!have.has(f)) { it.imgs.push({ fid: f, db: 1 }); n++ } })
+        if (n) { drawPh(); toast('แนบรูปจากฐาน ' + n + ' รูป') }
+      } })
     }
     nm.oninput = () => { it.code = ''; showSug() }
     nm.onfocus = showSug
@@ -734,15 +744,17 @@ window.APP_CONFIG = {
     $('#dock').hidden = true
     $('#view').innerHTML =
       '<div class="card"><h2>🔎 ค้นหาในฐานอุปกรณ์ (' + PRODS.rows.length + ')</h2><input class="inp" id="db-q" type="search" placeholder="เช่น กระดาษ / ปากกา" autocomplete="off"><div id="db-res" style="margin-top:10px"></div></div>' +
-      '<div class="card"><h2>➕ เพิ่มทีละรายการ</h2><div class="grid2"><label class="field"><span>รหัส (ถ้ามี)</span><input id="db-code"></label><label class="field"><span>หน่วย</span><input id="db-unit" list="units2"><datalist id="units2">' + units().map((u) => '<option value="' + esc(u) + '">').join('') + '</datalist></label></div>' +
-      '<label class="field"><span>ชื่อรายการ</span><input id="db-name"></label><label class="field"><span>หมวด (ถ้ามี)</span><input id="db-cat" placeholder="เช่น เครื่องเขียน / ของใช้ / ทำความสะอาด"></label>' +
-      '<button type="button" class="btn pri block" data-act="db-add">☁️ เพิ่มลงฐาน</button></div>' +
+      '<div class="card"><h2>➕ เพิ่มทีละรายการ (ใส่รูปได้)</h2><p class="note" style="margin:0 0 10px">รูปจะเก็บใน Google Drive โฟลเดอร์ "ฐานอุปกรณ์" · ตอนสั่งของ เลือกรายการจากฐานแล้วรูปแนบให้อัตโนมัติ ไม่ต้องอัปรูปใหม่</p><button type="button" class="btn pri block" data-act="db-new">➕ เพิ่มรายการใหม่ + รูป</button></div>' +
       '<div class="card"><h2>📤 เพิ่มหลายรายการจากไฟล์</h2><p class="note" style="margin:0 0 10px">ไฟล์ Excel (.xlsx) หรือ CSV คอลัมน์: <b>รหัส · ชื่อรายการ · หน่วย · หมวด</b> (มีแถวหัวตารางหรือไม่มีก็ได้ · รหัสซ้ำ = แทนที่)</p>' +
       '<input id="db-file" type="file" accept=".xlsx,.csv,.txt,.tsv" style="width:100%;margin-bottom:10px">' +
       '<label class="field"><span>หรือคัดลอกจาก Excel มาวางที่นี่</span><textarea id="db-paste" rows="3" placeholder="รหัส[Tab]ชื่อ[Tab]หน่วย[Tab]หมวด"></textarea></label>' +
       '<button type="button" class="btn block" data-act="db-read">อ่านข้อมูลที่วาง</button><div id="db-prev" style="margin-top:10px"></div></div>'
     const q = $('#db-q')
-    const draw = () => { const l = searchProds(q.value); $('#db-res').innerHTML = l.length ? l.map((p) => '<div class="it" style="margin-bottom:6px"><div class="info"><div class="nm">' + esc(p.name) + '</div><div class="sub">' + esc([p.code, p.unit, p.cat].filter(Boolean).join(' · ')) + '</div></div></div>').join('') : '<div class="emp">' + (PRODS.rows.length ? 'ไม่พบ' : 'ยังไม่มีข้อมูล — เพิ่มด้านล่าง หรือแก้ในแท็บ ฐานอุปกรณ์สำนักงาน ในชีต') + '</div>' }
+    const draw = () => {
+      const l = searchProds(q.value)
+      $('#db-res').innerHTML = l.length ? l.map((p) => '<div class="it" style="margin-bottom:6px;align-items:center">' + ((p.imgs || []).length ? '<img class="pth" data-pf="' + esc(p.imgs[0]) + '" alt="">' : '<span class="pth e">📦</span>') + '<div class="info"><div class="nm">' + esc(p.name) + '</div><div class="sub">' + esc([p.code, p.unit, p.cat].filter(Boolean).join(' · ')) + ((p.imgs || []).length ? ' · 📷 ' + p.imgs.length : '') + '</div></div><button type="button" class="btn pe" data-act="db-edit" data-k="' + esc(pkey(p)) + '">✎ แก้ไข</button></div>').join('') : '<div class="emp">' + (PRODS.rows.length ? 'ไม่พบ' : 'ยังไม่มีข้อมูล — เพิ่มด้านล่าง หรือแก้ในแท็บ ฐานอุปกรณ์สำนักงาน ในชีต') + '</div>'
+      fillThumbs($('#db-res'))
+    }
     q.oninput = draw; draw()
     $('#db-file').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { showDbDraft(await readFile(f)) } catch (er) { $('#db-prev').innerHTML = '<div class="lerr">' + esc(er.message) + '</div>' } }
   }
@@ -754,6 +766,57 @@ window.APP_CONFIG = {
   function showDbDraft(rows) {
     dbDraft = rowsToOffice(rows)
     $('#db-prev').innerHTML = dbDraft.length ? '<div class="note" style="margin-bottom:8px">อ่านได้ ' + dbDraft.length + ' รายการ เช่น ' + esc(dbDraft.slice(0, 3).map((x) => x.name).join(', ')) + '</div><button type="button" class="btn pri block" data-act="db-save">☁️ บันทึกลงฐาน (' + dbDraft.length + ')</button>' : '<div class="lerr">ไม่พบข้อมูล</div>'
+  }
+  const pkey = (p) => (String(p.code || '').trim() || '#' + String(p.name || '').trim()).toUpperCase()
+  function fillThumbs(root) { root.querySelectorAll('img[data-pf]').forEach(async (el) => { const s = await imgSrc({ fid: el.dataset.pf }); if (s) el.src = s }) }
+  function openProd(p) {
+    const old = p || null
+    const P = old ? { code: old.code, name: old.name, unit: old.unit, cat: old.cat, imgs: (old.imgs || []).map((f) => ({ fid: f })) } : { code: '', name: '', unit: '', cat: '', imgs: [] }
+    const ms = openModal('<h3>' + (old ? '✎ แก้ไขรายการในฐาน' : '➕ เพิ่มรายการในฐาน') + '</h3>' +
+      '<div class="grid2"><label class="field"><span>รหัส (ถ้ามี)</span><input id="pd-code" value="' + esc(P.code) + '"></label><label class="field"><span>หน่วย</span><input id="pd-unit" list="units3" value="' + esc(P.unit) + '"><datalist id="units3">' + units().map((u) => '<option value="' + esc(u) + '">').join('') + '</datalist></label></div>' +
+      '<label class="field"><span>ชื่อรายการ</span><input id="pd-name" value="' + esc(P.name) + '"></label>' +
+      '<label class="field"><span>หมวด (ถ้ามี)</span><input id="pd-cat" value="' + esc(P.cat) + '" placeholder="เช่น เครื่องเขียน / ของใช้ / ทำความสะอาด"></label>' +
+      '<div class="field"><span>รูปสินค้า (เก็บใน Google Drive · แนบให้อัตโนมัติตอนสั่ง)</span><div class="ph" id="pd-ph"></div></div>' +
+      '<div class="lerr" id="pd-err" hidden></div>' +
+      '<div class="mact">' + (old ? '<button type="button" class="btn danger" data-x="del">🗑 ลบ</button>' : '') + '<button type="button" class="btn" data-x="no">ยกเลิก</button><button type="button" class="btn pri grow" data-x="ok">☁️ บันทึกลงฐาน</button></div>')
+    const drawPh = () => {
+      const box = $('#pd-ph', ms)
+      box.innerHTML = P.imgs.map((im, k) => '<div class="p"><img data-k="' + k + '" alt=""><button type="button" data-rm="' + k + '" aria-label="ลบรูป">✕</button></div>').join('') +
+        '<label>📷<br>ถ่าย / เลือกรูป<input type="file" accept="image/*" multiple hidden id="pd-file"></label>'
+      box.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => { P.imgs.splice(Number(b.dataset.rm), 1); drawPh() } })
+      box.querySelectorAll('img[data-k]').forEach(async (el) => { const s = await imgSrc(P.imgs[Number(el.dataset.k)]); if (s) el.src = s })
+      $('#pd-file', ms).onchange = async (e) => {
+        for (const f of Array.from(e.target.files || [])) { try { const data = await compressImage(f); const lid = uid(); await IDB.put('l:' + lid, data); P.imgs.push({ lid: lid }) } catch (er) { toast(er.message, 'err') } }
+        drawPh()
+      }
+    }
+    drawPh()
+    const err = $('#pd-err', ms), okBtn = $('[data-x=ok]', ms)
+    $('[data-x=no]', ms).onclick = closeModal
+    if (old) $('[data-x=del]', ms).onclick = async () => {
+      if (!(await ask('🗑 ลบรายการนี้ออกจากฐาน?', old.name + ' (รูปใน Drive ยังเก็บไว้)', 'ลบ', true))) return
+      try { await api('officeDeleteProduct', { key: pkey(old) }); toast('ลบแล้ว'); await loadProds(false); render() } catch (e) { toast('ลบไม่สำเร็จ: ' + e.message, 'err', 4000) }
+    }
+    okBtn.onclick = async () => {
+      const name = $('#pd-name', ms).value.trim(), code = $('#pd-code', ms).value.trim()
+      if (!name) { err.textContent = 'กรุณาใส่ชื่อรายการ'; err.hidden = false; return }
+      const k = pkey({ code: code, name: name })
+      if (PRODS.rows.some((x) => pkey(x) === k && (!old || pkey(old) !== k))) { err.textContent = 'รหัส/ชื่อนี้มีในฐานแล้ว'; err.hidden = false; return }
+      okBtn.disabled = true; err.hidden = true
+      try {
+        const todo = P.imgs.filter((im) => !im.fid)
+        for (let i = 0; i < todo.length; i++) {
+          okBtn.textContent = 'กำลังอัปโหลดรูป ' + (i + 1) + '/' + todo.length + '…'
+          const data = await IDB.get('l:' + todo[i].lid); if (!data) continue
+          const r = await api('officeUpload', { folder: 'db', name: 'DB_' + (code || name).slice(0, 40) + '_' + (i + 1) + '.jpg', data: data })
+          await IDB.put('f:' + r.id, data); await IDB.del('l:' + todo[i].lid); delete todo[i].lid; todo[i].fid = r.id
+        }
+        okBtn.textContent = 'กำลังบันทึก…'
+        const r = await api('officeSaveProducts', { user: SESSION.user, rows: [{ code: code, name: name, unit: $('#pd-unit', ms).value.trim(), cat: $('#pd-cat', ms).value.trim(), imgs: P.imgs.map((im) => im.fid).filter(Boolean), orig: old ? pkey(old) : '' }] })
+        closeModal(); toast(r.added ? 'เพิ่มลงฐานแล้ว' : 'บันทึกการแก้ไขแล้ว'); await loadProds(false); render()
+      } catch (e) { okBtn.disabled = false; okBtn.textContent = '☁️ บันทึกลงฐาน'; err.textContent = 'บันทึกไม่สำเร็จ: ' + e.message; err.hidden = false }
+    }
+    if (!old) setTimeout(() => $('#pd-name', ms).focus(), 80)
   }
   async function dbSave(rows) {
     try { const r = await api('officeSaveProducts', { user: SESSION.user, rows: rows }); toast('บันทึกแล้ว: ใหม่ ' + r.added + ' · แทนที่ ' + r.updated); dbDraft = null; await loadProds(false); render() }
@@ -979,6 +1042,8 @@ window.APP_CONFIG = {
       D = x; saveDraft(act === 'h-copy'); view = 'pr'; render()
       toast(act === 'h-copy' ? 'คัดลอกเป็นใบใหม่แล้ว — แก้แล้วกดบันทึก' : 'เปิดใบ ' + D.no + ' — แก้แล้วกดบันทึกเพื่ออัปเดต')
     }
+    else if (act === 'db-new') openProd(null)
+    else if (act === 'db-edit') { const p = PRODS.rows.find((x) => pkey(x) === el.dataset.k); if (p) openProd(p) }
     else if (act === 'db-add') { const name = $('#db-name').value.trim(); if (!name) { toast('ใส่ชื่อรายการ', 'err'); return } dbSave([{ code: $('#db-code').value.trim(), name: name, unit: $('#db-unit').value.trim(), cat: $('#db-cat').value.trim() }]) }
     else if (act === 'db-read') { const t = $('#db-paste').value; if (!t.trim()) { toast('ยังไม่ได้วางข้อมูล', 'err'); return } showDbDraft(parseDelimited(t)) }
     else if (act === 'db-save') { if (dbDraft && dbDraft.length) dbSave(dbDraft) }
